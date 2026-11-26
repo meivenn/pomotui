@@ -4251,6 +4251,8 @@ pub enum SettingId {
     ShortBreakMinutes,
     LongBreakMinutes,
     LongBreakInterval,
+    ResetCycleDaily,
+    ResetCycle,
     AutoStartBreaks,
     AutoStartWork,
     AutoTransition,
@@ -4313,6 +4315,8 @@ impl SettingId {
             ShortBreakMinutes => "Short break",
             LongBreakMinutes => "Long break",
             LongBreakInterval => "Long-break interval",
+            ResetCycleDaily => "Reset cycle each day",
+            ResetCycle => "Reset cycle now",
             AutoStartBreaks => "Auto-start breaks",
             AutoStartWork => "Auto-start work",
             AutoTransition => "Automatic transition",
@@ -4354,7 +4358,7 @@ impl SettingId {
             | DailyPomodoros | DailyFocusMinutes | WeeklyPomodoros | Volume | IdleThreshold => {
                 SettingKind::Adjust
             }
-            AutoStartBreaks | AutoStartWork | AutoTransition | CountdownWarnings
+            AutoStartBreaks | AutoStartWork | AutoTransition | CountdownWarnings | ResetCycleDaily
             | CompactLayout | DesktopNotifications | CompletionSound | TerminalBell | IdlePausing
             | ResumeAfterIdle | NotesSync => SettingKind::Toggle,
             Theme | IconMode | Urgency => SettingKind::Cycle,
@@ -4362,7 +4366,7 @@ impl SettingId {
             | SessionStartHook | WorkCompleteHook | BreakCompleteHook | NotesPath => {
                 SettingKind::Edit
             }
-            TestNotification | TestSound | NotesSyncNow => SettingKind::Action,
+            TestNotification | TestSound | NotesSyncNow | ResetCycle => SettingKind::Action,
         }
     }
 
@@ -4373,6 +4377,8 @@ impl SettingId {
             ShortBreakMinutes => "Length of a short break, in minutes.",
             LongBreakMinutes => "Length of a long break, in minutes.",
             LongBreakInterval => "Focus sessions completed before a long break.",
+            ResetCycleDaily => "Start the cycle and completed count over every morning.",
+            ResetCycle => "Set the completed count to 0 and start at cycle 1.",
             AutoStartBreaks => "Start breaks automatically after a focus session.",
             AutoStartWork => "Start focus automatically after a break.",
             AutoTransition => "Move to the next session when one ends.",
@@ -4422,6 +4428,8 @@ const SETTINGS_ENTRIES: &[SettingEntry] = &[
     SettingEntry::Setting(SettingId::ShortBreakMinutes),
     SettingEntry::Setting(SettingId::LongBreakMinutes),
     SettingEntry::Setting(SettingId::LongBreakInterval),
+    SettingEntry::Setting(SettingId::ResetCycleDaily),
+    SettingEntry::Setting(SettingId::ResetCycle),
     SettingEntry::Setting(SettingId::AutoStartBreaks),
     SettingEntry::Setting(SettingId::AutoStartWork),
     SettingEntry::Setting(SettingId::AutoTransition),
@@ -4504,6 +4512,8 @@ pub fn setting_value(config: &AppConfig, id: SettingId) -> String {
         ShortBreakMinutes => format!("{} min", config.timer.short_break_minutes),
         LongBreakMinutes => format!("{} min", config.timer.long_break_minutes),
         LongBreakInterval => format!("{} sessions", config.timer.long_break_interval),
+        ResetCycleDaily => on_off(config.timer.reset_cycle_daily),
+        ResetCycle => "start at cycle 1".into(),
         AutoStartBreaks => on_off(config.timer.auto_start_breaks),
         AutoStartWork => on_off(config.timer.auto_start_work),
         AutoTransition => on_off(config.timer.auto_transition),

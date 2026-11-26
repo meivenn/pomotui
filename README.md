@@ -75,7 +75,7 @@ CLI timer controls require a running daemon and return an error if none is avail
 The dashboard adapts to the terminal. On wide terminals it shows the timer beside today's goals, the current task, and a clickable navigation rail. Medium terminals stack the timer over a today strip and navigation bar; small terminals keep the timer, gauge, task, and essential shortcuts. `--compact` uses a minimal bordered card suitable for a floating compositor window.
 
 - A large block-digit countdown is used when the terminal can fit it; smaller terminals fall back to a conventional `MM:SS` display without losing information.
-- The gauge shows elapsed progress and remaining time. Cycle dots show progress toward the next long break.
+- The gauge shows elapsed progress and remaining time. Cycle dots show progress toward the next long break. The cycle and its completed count start over each day (Settings → **Reset cycle each day**), and **Reset cycle now** starts it over immediately; neither touches your history or statistics.
 - The terminal window title shows the remaining time, session, and task, so the timer stays visible from a tab or task bar.
 - When a session ends and the next one starts automatically, a single desktop notification covers both.
 - The header shows the active theme, the current time, and whether the timer is standalone or daemon-backed. If a daemon connection drops, the header reports it and event streams reconnect automatically.
@@ -156,6 +156,7 @@ auto_start_breaks = false
 auto_start_work = false
 auto_transition = true
 countdown_warning_seconds = [300, 60, 30]
+reset_cycle_daily = true # start the cycle and completed count over each day
 
 [appearance]
 theme = "catppuccin-mocha"

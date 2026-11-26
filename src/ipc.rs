@@ -9,7 +9,7 @@ pub const PROTOCOL_VERSION: u16 = 3;
 /// What this build's daemon understands beyond the wire protocol. Raised whenever shared data
 /// gains fields (such as a task's note source), so a client can tell that a running daemon
 /// is older than itself. Daemons from before this field report 0.
-pub const FEATURE_LEVEL: u32 = 2;
+pub const FEATURE_LEVEL: u32 = 3;
 #[derive(Serialize, Deserialize)]
 pub struct Request {
     pub version: u16,

@@ -1929,6 +1929,12 @@ async fn tui(
                                                 apply_setting(&mut app_config, id, change, &mut notice).await?;
                                         }
                                     }
+                                    KeyCode::Enter | KeyCode::Char(' ')
+                                        if tui::setting_at(selected) == Some(tui::SettingId::ResetCycle) =>
+                                    {
+                                        command = Some(Command::ResetCycle);
+                                        notice = Some(Notice::success("Cycle reset: starting at cycle 1"));
+                                    }
                                     KeyCode::Enter | KeyCode::Char(' ') => {
                                         if let Some(id) = tui::setting_at(selected) {
                                             settings_changed |= apply_setting(
@@ -2345,6 +2351,9 @@ async fn apply_setting(
         ShortBreakMinutes => adjust_u64(&mut config.timer.short_break_minutes, change, 1, 1, 120),
         LongBreakMinutes => adjust_u64(&mut config.timer.long_break_minutes, change, 1, 1, 180),
         LongBreakInterval => adjust_u32(&mut config.timer.long_break_interval, change, 1, 1, 20),
+        ResetCycleDaily => adjust_bool(&mut config.timer.reset_cycle_daily, change),
+        // Handled by the settings screen, which sends the engine command.
+        ResetCycle => false,
         AutoStartBreaks => adjust_bool(&mut config.timer.auto_start_breaks, change),
         AutoStartWork => adjust_bool(&mut config.timer.auto_start_work, change),
         AutoTransition => adjust_bool(&mut config.timer.auto_transition, change),

@@ -1,5 +1,5 @@
 use crate::clock::{Clock, SystemClock};
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Local, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use std::{sync::Arc, time::Duration};
 use tokio::sync::{Mutex, RwLock, broadcast, mpsc, oneshot};
@@ -34,6 +34,8 @@ pub struct TimerConfig {
     pub auto_start_work: bool,
     pub auto_transition: bool,
     pub countdown_warning_seconds: Vec<u64>,
+    /// Start the cycle (and the completed-session count) over at the first tick of each day.
+    pub reset_cycle_daily: bool,
 }
 impl Default for TimerConfig {
     fn default() -> Self {
@@ -46,6 +48,7 @@ impl Default for TimerConfig {
             auto_start_work: false,
             auto_transition: true,
             countdown_warning_seconds: vec![300, 60, 30],
+            reset_cycle_daily: true,
         }
     }
 }
@@ -190,6 +193,8 @@ pub enum Command {
     IdleResume { resume: bool },
     AcknowledgeRecovery,
     DiscardRecovery,
+    /// Sets the completed-session count to zero, so the cycle starts again at 1.
+    ResetCycle,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -216,6 +221,9 @@ pub struct Persisted {
     pub boot_time_millis: Option<u64>,
     #[serde(default)]
     pub warnings_sent: Vec<u64>,
+    /// The local day the completed-session count belongs to.
+    #[serde(default)]
+    pub cycle_day: Option<NaiveDate>,
 }
 struct State {
     session: SessionKind,
@@ -235,6 +243,7 @@ struct State {
     last_checkpoint_mono: Duration,
     recovered: bool,
     finished: bool,
+    cycle_day: Option<NaiveDate>,
 }
 impl State {
     fn status(&self, now: Duration) -> Status {
@@ -301,6 +310,7 @@ impl AppCore {
             last_checkpoint_mono: start_mono,
             recovered: false,
             finished: false,
+            cycle_day: None,
         };
         if let Some(p) = restored {
             let has_recoverable_session =
@@ -352,6 +362,7 @@ impl AppCore {
             state.remaining = p.remaining_seconds.saturating_sub(elapsed);
             state.running = p.running && state.remaining > 0 && !recovery_clock_changed;
             state.completed = p.completed_work_sessions;
+            state.cycle_day = p.cycle_day;
             state.task = p.task;
             state.started = p.started_at;
             state.id = p.session_id;
@@ -506,13 +517,25 @@ impl AppCore {
                 .boot_time()
                 .map(|time| time.as_millis().min(u128::from(u64::MAX)) as u64),
             warnings_sent: s.warnings_sent.clone(),
+            cycle_day: s.cycle_day,
         }
+    }
+
+    /// Starts a new cycle when the local day has changed since the count was last updated.
+    /// A count without a day (from before this existed) is adopted for today, not reset.
+    async fn roll_day(&self, s: &mut State) {
+        let today = self.clock.wall_now().with_timezone(&Local).date_naive();
+        if self.config.read().await.reset_cycle_daily && s.cycle_day.is_some_and(|day| day != today) {
+            s.completed = 0;
+        }
+        s.cycle_day = Some(today);
     }
     pub async fn command(&self, c: Command) -> anyhow::Result<Status> {
         if let Command::Configure(config) = &c {
             config.validate()?;
         }
         let mut s = self.state.lock().await;
+        self.roll_day(&mut s).await;
         let mut records = Vec::new();
         let now = s.status(self.clock.monotonic_now());
         if s.running && now.remaining_seconds == 0 {
@@ -566,6 +589,7 @@ impl AppCore {
                 }
             }
             Command::AcknowledgeRecovery => s.recovered = false,
+            Command::ResetCycle => s.completed = 0,
             Command::DiscardRecovery => {
                 if s.recovered {
                     let record = self.record(&s, SessionOutcome::Abandoned);
@@ -774,6 +798,7 @@ impl AppCore {
     }
     pub async fn tick(&self) -> anyhow::Result<()> {
         let mut s = self.state.lock().await;
+        self.roll_day(&mut s).await;
         if s.running && s.status(self.clock.monotonic_now()).remaining_seconds == 0 {
             let record = self.complete_current(&mut s).await;
             drop(s);
@@ -825,6 +850,72 @@ mod tests {
         assert_eq!(s.session, SessionKind::Work);
         assert_eq!(s.completed_work_sessions, 0);
     }
+    fn idle_state(completed: u32, cycle_day: Option<NaiveDate>, now: DateTime<Utc>) -> Persisted {
+        Persisted {
+            session: SessionKind::Work,
+            remaining_seconds: 25 * 60,
+            duration_seconds: 25 * 60,
+            running: false,
+            completed_work_sessions: completed,
+            task: None,
+            started_at: None,
+            wall_clock_changed: false,
+            recovered: false,
+            finished: false,
+            boot_id: Some("manual-boot".into()),
+            boot_time_millis: Some(0),
+            warnings_sent: Vec::new(),
+            saved_at: now,
+            session_id: Uuid::new_v4(),
+            cycle_day,
+        }
+    }
+
+    #[tokio::test]
+    async fn the_cycle_can_be_reset_and_restarts_each_day() {
+        let clock = Arc::new(crate::clock::ManualClock::new(Utc::now()));
+        let now = clock.wall_now();
+        let today = now.with_timezone(&Local).date_naive();
+
+        // Reset by command.
+        let core = AppCore::new_with_clock(
+            TimerConfig::default(),
+            Some(idle_state(13, Some(today), now)),
+            clock.clone(),
+        );
+        assert_eq!(core.status().await.cycle_position, 2);
+        let status = core.command(Command::ResetCycle).await.unwrap();
+        assert_eq!((status.completed_work_sessions, status.cycle_position), (0, 1));
+
+        // A count from yesterday starts over on the first tick of a new day.
+        let yesterday = today.pred_opt().unwrap();
+        let core = AppCore::new_with_clock(
+            TimerConfig::default(),
+            Some(idle_state(6, Some(yesterday), now)),
+            clock.clone(),
+        );
+        core.tick().await.unwrap();
+        assert_eq!(core.status().await.completed_work_sessions, 0);
+        assert_eq!(core.persisted().await.cycle_day, Some(today));
+
+        // ...unless daily resets are off, and a count without a day is adopted, not reset.
+        let keep = TimerConfig {
+            reset_cycle_daily: false,
+            ..Default::default()
+        };
+        let core = AppCore::new_with_clock(keep, Some(idle_state(6, Some(yesterday), now)), clock.clone());
+        core.tick().await.unwrap();
+        assert_eq!(core.status().await.completed_work_sessions, 6);
+        let core = AppCore::new_with_clock(TimerConfig::default(), Some(idle_state(6, None, now)), clock.clone());
+        core.tick().await.unwrap();
+        assert_eq!(core.status().await.completed_work_sessions, 6);
+
+        // Crossing midnight while open resets too.
+        clock.shift_wall(chrono::Duration::days(1));
+        core.tick().await.unwrap();
+        assert_eq!(core.status().await.completed_work_sessions, 0);
+    }
+
     #[tokio::test]
     async fn recovery_completes_once_and_schedules_long_break() {
         let clock = Arc::new(crate::clock::ManualClock::new(Utc::now()));
@@ -849,6 +940,7 @@ mod tests {
             warnings_sent: Vec::new(),
             saved_at: now,
             session_id: Uuid::new_v4(),
+            cycle_day: None,
         };
         let core = AppCore::new_with_clock(config, Some(recovered), clock);
         let status = core.status().await;
@@ -1014,6 +1106,7 @@ mod tests {
             warnings_sent: Vec::new(),
             saved_at,
             session_id: Uuid::new_v4(),
+            cycle_day: None,
         };
         let core = AppCore::new_with_clock(config, Some(persisted), clock);
         assert!(core.status().await.recovered);
