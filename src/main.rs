@@ -613,9 +613,9 @@ async fn cli(c: Cli) -> anyhow::Result<()> {
                 "ID {}\nStarted: {}\nEnded: {}\nSession: {}\nDuration: {}s actual / {}s configured\nOutcome: {:?}\nTask: {}\n",
                 r.session_id,
                 r.started_at
-                    .map(|value| value.with_timezone(&chrono::Local).to_string())
+                    .map(|value| value.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M:%S").to_string())
                     .unwrap_or_else(|| "not started".into()),
-                r.ended_at.format("%Y-%m-%d %H:%M"),
+                r.ended_at.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M:%S"),
                 r.session.label(),
                 r.actual_duration_seconds,
                 r.configured_duration_seconds,
@@ -791,6 +791,23 @@ async fn cli(c: Cli) -> anyhow::Result<()> {
         _ => Ok(()),
     }
 }
+/// Short description of a history row for confirmations, e.g. `the 14:05 work session`.
+fn history_label(record: &pomotui::core::SessionRecord) -> String {
+    let kind = match record.session {
+        SessionKind::Work => "work",
+        SessionKind::ShortBreak => "short break",
+        SessionKind::LongBreak => "long break",
+    };
+    let ended = record.ended_at.with_timezone(&chrono::Local);
+    let when = if ended.date_naive() == chrono::Local::now().date_naive() {
+        ended.format("%H:%M").to_string()
+    } else {
+        ended.format("%b %-d %H:%M").to_string()
+    };
+    let session = if record.session == SessionKind::Work { "session" } else { "" };
+    format!("the {when} {kind} {session}").trim_end().to_string()
+}
+
 async fn cli_application_request(
     request: pomotui::application::ApplicationRequest,
 ) -> anyhow::Result<pomotui::application::ApplicationResponse> {
@@ -1845,6 +1862,40 @@ async fn tui(
                             KeyCode::Enter if !visible_history.is_empty() => {
                                 history_detail = !history_detail;
                             }
+                            KeyCode::Char('d') if !visible_history.is_empty() => {
+                                // Rows are drawn newest first, so the selection counts from the end.
+                                let record = &visible_history[visible_history.len() - 1 - selected];
+                                let marker = format!("session:{}", record.session_id);
+                                let label = history_label(record);
+                                let confirmed = pending.as_ref().is_some_and(|(pending, at)| {
+                                    *pending == marker && at.elapsed() < Notice::CONFIRM_WINDOW
+                                });
+                                if confirmed {
+                                    match tui_application_request(
+                                        core.as_ref(),
+                                        remote.as_deref(),
+                                        pomotui::application::ApplicationRequest::DeleteSession(
+                                            record.session_id,
+                                        ),
+                                    )
+                                    .await
+                                    {
+                                        Ok(_) => {
+                                            notice = Some(Notice::success(format!("Deleted {label}")));
+                                            history_detail = false;
+                                            selected = selected.min(visible_history.len().saturating_sub(2));
+                                            refreshed = Instant::now() - Duration::from_secs(2);
+                                        }
+                                        Err(error) => notice = Some(Notice::from_error(&error)),
+                                    }
+                                } else {
+                                    let key = extra_key(&app_config, "history_delete", "d");
+                                    notice = Some(Notice::warning(format!(
+                                        "Press {key} again to delete {label}"
+                                    )));
+                                    pending_delete = Some((marker, Instant::now()));
+                                }
+                            }
                             KeyCode::Char('f') => {
                                 let Some(input) = prompt("History filter: date=YYYY-MM-DD, session=work|short|long, task=NAME (empty clears)", "")? else { continue };
                                 if input.trim().is_empty() {
@@ -2727,6 +2778,7 @@ fn remap_screen_key(
             ("move_up", "up"),
             ("move_down", "down"),
             ("history_filter", "f"),
+            ("history_delete", "d"),
         ],
         Screen::Statistics => &[],
         Screen::Settings => &[

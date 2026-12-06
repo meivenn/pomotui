@@ -22,6 +22,7 @@ pub enum ApplicationRequest {
     Configuration,
     Statistics,
     ResetStatistics,
+    DeleteSession(uuid::Uuid),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -52,6 +53,16 @@ pub async fn execute(
         ApplicationRequest::Statistics => Ok(ApplicationResponse::Statistics(statistics_report()?)),
         ApplicationRequest::ResetStatistics => {
             storage::clear_history()?;
+            if let Some(core) = core {
+                core.publish_event(CoreEvent::StatisticsChanged);
+            }
+            Ok(ApplicationResponse::Statistics(statistics_report()?))
+        }
+        ApplicationRequest::DeleteSession(session_id) => {
+            anyhow::ensure!(
+                storage::delete_session(session_id)?,
+                "That session is no longer in the history"
+            );
             if let Some(core) = core {
                 core.publish_event(CoreEvent::StatisticsChanged);
             }

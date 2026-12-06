@@ -103,7 +103,7 @@ On the dashboard:
 
 Tasks support `Up`/`Down`, `Left`/`Right` to switch subject folders (with notes sync), `Enter` to make the selected task active, `A` to add, `R` to rename, `D` twice to delete, `X` to mark complete/reopen, `G` to set a Pomodoro target, `F` to filter, and `O` to cycle sorting between creation order, name, and progress. `PageUp`/`PageDown` move through long lists.
 
-In history, `Up`/`Down` browse, `PageUp`/`PageDown` page, `Enter` opens a full session-detail popup, and `F` filters by local date, session type, or task (for example `date=2026-11-15`, `session=work`, or `task=Study mathematics`); submit an empty filter to clear filters. On wide terminals a detail pane follows the selection.
+In history, `Up`/`Down` browse, `PageUp`/`PageDown` page, `Enter` opens a full session-detail popup, and `F` filters by local date, session type, or task (for example `date=2026-11-15`, `session=work`, or `task=Study mathematics`); submit an empty filter to clear filters. `D` deletes the selected session: press it twice within four seconds to confirm. Statistics and streaks update to match. On wide terminals a detail pane follows the selection.
 
 Settings use one selectable list instead of a shortcut per option: choose a row, then adjust a duration or goal, toggle a switch, cycle a theme/icon/urgency, edit a threshold, sound, palette, or hook, or run a notification/audio test. The compact layout keeps the timer visible in small terminal windows.
 
@@ -227,7 +227,7 @@ zen = "f"
 
 Durations and goals are validated. Session-start and completion hooks run asynchronously with a timeout and receive `POMOTUI_SESSION_TYPE`, `POMOTUI_SESSION_ID`, duration, and task environment variables. Hooks are disabled when unset and are executed directly without a shell. Themes can also be selected immediately with `pomotui theme set NAME`; custom palette colors are configured in TOML. Dashboard, navigation, task, and history keys can be changed with `pomotui key set ACTION KEY` and inspected with `pomotui key list`. Settings are selected inside the Settings screen, so individual settings do not have their own shortcut bindings. Bindings accept one ASCII key or named keys such as `space`, `esc`, `tab`, `enter`, and arrow keys. Conflicts are rejected where actions share a screen or are global.
 
-Additional action names include `nav_back`, `nav_next`, `nav_previous`, `zen`, `move_up`, `move_down`, `select`, `task_add`, `task_rename`, `task_delete`, `task_complete`, `task_target`, `task_filter`, `task_sort`, `task_switch`, and `history_filter`. The same values can be stored in `[keybindings.extra]` in `config.toml`. Missing extra actions are filled with defaults when an older configuration is loaded, and obsolete per-setting shortcut entries are discarded.
+Additional action names include `nav_back`, `nav_next`, `nav_previous`, `zen`, `move_up`, `move_down`, `select`, `task_add`, `task_rename`, `task_delete`, `task_complete`, `task_target`, `task_filter`, `task_sort`, `task_switch`, `history_filter`, and `history_delete`. The same values can be stored in `[keybindings.extra]` in `config.toml`. Missing extra actions are filled with defaults when an older configuration is loaded, and obsolete per-setting shortcut entries are discarded.
 
 ## Notes sync (Obsidian and other Markdown apps)
 

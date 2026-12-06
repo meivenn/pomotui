@@ -3017,6 +3017,7 @@ impl<'a> Ctx<'a> {
             hint("esc", "back"),
             hint("enter", "details"),
             hint(extra(v, "history_filter", "f"), "filter"),
+            hint(extra(v, "history_delete", "d"), "delete"),
             hint("pgup/pgdn", "page"),
             hint(&v.config.keybindings.quit, "quit"),
         ];
@@ -4205,6 +4206,10 @@ impl<'a> Ctx<'a> {
                 "Filter by date, session, or task",
             ),
             self.help_key("enter", "Open session details"),
+            self.help_key(
+                &extra(v, "history_delete", "d"),
+                "Delete the selected session (press twice)",
+            ),
             self.help_key(
                 &extra(v, "nav_back", "esc"),
                 "Close details or return to the timer",

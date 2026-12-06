@@ -186,6 +186,7 @@ impl Default for KeyBindingsConfig {
             ("task_filter", "f"),
             ("task_sort", "o"),
             ("history_filter", "f"),
+            ("history_delete", "d"),
             ("task_switch", "/"),
         ]
         .into_iter()
@@ -374,7 +375,7 @@ impl AppConfig {
             ),
             (
                 "history",
-                ["move_up", "move_down", "history_filter"].as_slice(),
+                ["move_up", "move_down", "history_filter", "history_delete"].as_slice(),
             ),
             ("settings", ["move_up", "move_down", "select"].as_slice()),
         ] {
@@ -921,6 +922,21 @@ fn record_session_file(path: &Path, record: &SessionRecord) -> anyhow::Result<bo
 pub fn history() -> anyhow::Result<Vec<SessionRecord>> {
     Ok(read(&data_dir().join("history.json"))?.unwrap_or_default())
 }
+/// Removes one recorded session. Returns false when no session has that id.
+pub fn delete_session(session_id: uuid::Uuid) -> anyhow::Result<bool> {
+    delete_session_file(&data_dir().join("history.json"), session_id)
+}
+fn delete_session_file(path: &Path, session_id: uuid::Uuid) -> anyhow::Result<bool> {
+    let _guard = lock(path)?;
+    let mut records: Vec<SessionRecord> = read(&path.to_path_buf())?.unwrap_or_default();
+    let before = records.len();
+    records.retain(|record| record.session_id != session_id);
+    if records.len() == before {
+        return Ok(false);
+    }
+    atomic(&path.to_path_buf(), &records)?;
+    Ok(true)
+}
 pub fn clear_history() -> anyhow::Result<()> {
     let path = data_dir().join("history.json");
     let _guard = lock(&path)?;
@@ -1041,6 +1057,29 @@ mod tests {
         let stored: Vec<SessionRecord> = read(&path.to_path_buf()).unwrap().unwrap();
         assert_eq!(stored.len(), 1);
         assert_eq!(stored[0].session_id, record.session_id);
+    }
+    #[test]
+    fn a_single_session_can_be_deleted() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("history.json");
+        let make = |task: &str| SessionRecord {
+            session_id: uuid::Uuid::new_v4(),
+            session: crate::core::SessionKind::Work,
+            started_at: Some(chrono::Utc::now()),
+            ended_at: chrono::Utc::now(),
+            actual_duration_seconds: 1_500,
+            configured_duration_seconds: 1_500,
+            outcome: crate::core::SessionOutcome::Completed,
+            task: Some(task.into()),
+        };
+        let (keep, gone) = (make("Keep"), make("Gone"));
+        record_session_file(&path, &keep).unwrap();
+        record_session_file(&path, &gone).unwrap();
+        assert!(delete_session_file(&path, gone.session_id).unwrap());
+        assert!(!delete_session_file(&path, gone.session_id).unwrap());
+        let stored: Vec<SessionRecord> = read(&path.to_path_buf()).unwrap().unwrap();
+        assert_eq!(stored.len(), 1);
+        assert_eq!(stored[0].session_id, keep.session_id);
     }
     #[test]
     fn keybindings_are_validated_and_conflicts_are_rejected() {
