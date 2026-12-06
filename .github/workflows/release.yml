@@ -26,7 +26,7 @@ jobs:
             os: ubuntu-24.04-arm
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
 
     - name: Install musl tools
       run: sudo apt-get update && sudo apt-get install -y musl-tools
@@ -50,7 +50,7 @@ jobs:
         tar czf "$name.tar.gz" "$name"
         sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
 
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v7
       with:
         name: ${{ matrix.target }}
         path: pomotui-*.tar.gz*
@@ -60,7 +60,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
       with:
         fetch-depth: 0  # full history + tags, needed for the changelog
 
@@ -80,12 +80,12 @@ jobs:
         } > CHANGELOG.md
         cat CHANGELOG.md
 
-    - uses: actions/download-artifact@v4
+    - uses: actions/download-artifact@v8
       with:
         path: dist
         merge-multiple: true
 
-    - uses: softprops/action-gh-release@v2
+    - uses: softprops/action-gh-release@v3
       with:
         body_path: CHANGELOG.md
         files: dist/*
